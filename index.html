@@ -1,0 +1,261 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculateur de Prix Professionnel</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f7f6;
+            color: #333;
+        }
+        .container {
+            max-width: 700px;
+            margin: auto;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        h1 {
+            color: #007bff;
+            text-align: center;
+            margin-bottom: 25px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="number"], select {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 15px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        .formule-section {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+        }
+        .coeff-indice-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: flex-end;
+        }
+        .coeff-indice-group > div {
+            flex: 1;
+        }
+        .coeff-input { width: 100%; }
+        .indice-input { width: 100%; }
+        
+        .resultat {
+            margin-top: 25px;
+            padding: 20px;
+            background-color: #e2f0ff;
+            border: 1px solid #007bff;
+            border-radius: 4px;
+            text-align: center;
+        }
+        .prix {
+            font-size: 2.8em;
+            font-weight: bold;
+        }
+        .formule-display {
+            font-size: 0.85em;
+            color: #777;
+            margin-top: 15px;
+            padding-top: 10px;
+            border-top: 1px dashed #ccc;
+            text-align: left;
+        }
+        .warning {
+            color: #d9534f;
+            font-weight: bold;
+            margin-top: -10px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Calculateur de Prix Multi-Formules ⚙️</h1>
+    
+    <label for="selecteurFormule">Sélectionnez la Formule :</label>
+    <select id="selecteurFormule">
+        <option value="param">1. Formule Paramétrique (a + b(I/I₀) + c(J/J₀))</option>
+        <option value="total">2. Indexation Totale (I/I₀)</option>
+        <option value="actualisation">3. Formule d'Actualisation</option>
+    </select>
+    
+    <div class="formule-section">
+        <label for="prixInitial">Prix Initial (P₀) :</label>
+        <input type="number" id="prixInitial" value="10000.00" step="0.01" required>
+
+        <div id="champsParametriques">
+            <label for="coeffFixe">Coefficient Fixe 'a' :</label>
+            <input type="number" id="coeffFixe" class="coeff-input" value="0.10" step="0.01" min="0" max="1" required>
+            
+            <label>Part Révisable 1 (Coefficient 'b') :</label>
+            <div class="coeff-indice-group">
+                <div><input type="number" id="coeffB" class="coeff-input" value="0.50" step="0.01" min="0" max="1"></div>
+                <div><input type="number" id="indiceInitialI" class="indice-input" value="105.0" step="0.1" placeholder="Indice Initial I₀"></div>
+                <div><input type="number" id="nouvelIndiceI" class="indice-input" value="110.0" step="0.1" placeholder="Nouvel Indice I"></div>
+            </div>
+            
+            <label>Part Révisable 2 (Coefficient 'c') :</label>
+            <div class="coeff-indice-group">
+                <div><input type="number" id="coeffC" class="coeff-input" value="0.40" step="0.01" min="0" max="1"></div>
+                <div><input type="number" id="indiceInitialJ" class="indice-input" value="115.0" step="0.1" placeholder="Indice Initial J₀"></div>
+                <div><input type="number" id="nouvelIndiceJ" class="indice-input" value="125.0" step="0.1" placeholder="Nouvel Indice J"></div>
+            </div>
+            <p class="warning" id="coeffSumWarning" style="display:none;"></p>
+        </div>
+
+        <div id="champsSimples" style="display:none;">
+            <label for="indiceInitialSimple">Indice Initial (I₀) :</label>
+            <input type="number" id="indiceInitialSimple" value="105.0" step="0.1" required>
+            <label for="nouvelIndiceSimple">Indice Actuel (I) :</label>
+            <input type="number" id="nouvelIndiceSimple" value="110.0" step="0.1" required>
+        </div>
+        
+    </div>
+
+    <div class="resultat">
+        <h2>Prix Révisé (P)</h2>
+        <div id="prixReviseDisplay" class="prix">0.00 €</div>
+    </div>
+    
+    <div class="formule-display">
+        **Formule en cours :** <span id="formuleUtilisee">P = P₀ × (a + b × (I / I₀) + c × (J / J₀))</span>
+    </div>
+</div>
+
+<script>
+    // --- FONCTIONS UTILITAIRES ---
+    function getValue(element) {
+        // Remplace la virgule par le point et convertit en float. Retourne 0 si non valide.
+        const val = element.value.replace(',', '.'); 
+        return parseFloat(val) || 0;
+    }
+
+    function formatCurrency(value, P0) {
+        const color = value > P0 ? '#28a745' : (value < P0 && value > 0 ? '#dc3545' : '#007bff');
+        return `<span style="color:${color}">${value.toLocaleString('fr-FR', {
+            style: 'currency',
+            currency: 'EUR'
+        })}</span>`;
+    }
+
+    // --- LOGIQUE DE CALCUL ---
+
+    /**
+     * Calcule la révision selon la formule paramétrique à coefficients multiples.
+     * P = P₀ × (a + b(I/I₀) + c(J/J₀))
+     */
+    function calculerParametrique() {
+        const P0 = getValue(document.getElementById('prixInitial'));
+        const a = getValue(document.getElementById('coeffFixe'));
+        const b = getValue(document.getElementById('coeffB'));
+        const I0 = getValue(document.getElementById('indiceInitialI'));
+        const I = getValue(document.getElementById('nouvelIndiceI'));
+        const c = getValue(document.getElementById('coeffC'));
+        const J0 = getValue(document.getElementById('indiceInitialJ'));
+        const J = getValue(document.getElementById('nouvelIndiceJ'));
+        const warningDisplay = document.getElementById('coeffSumWarning');
+
+        const sommeCoeffs = a + b + c;
+        // Vérification des coefficients (avec une petite tolérance)
+        if (Math.abs(sommeCoeffs - 1.0) > 0.001) {
+            warningDisplay.textContent = `⚠️ ATTENTION : La somme des coefficients est de ${sommeCoeffs.toFixed(2)} au lieu de 1.`;
+            warningDisplay.style.display = 'block';
+        } else {
+            warningDisplay.style.display = 'none';
+        }
+
+        let facteurRevision = a; // Commence avec la part fixe
+
+        // Terme b
+        if (b > 0 && I0 > 0 && I > 0) {
+            facteurRevision += b * (I / I0);
+        }
+        // Terme c
+        if (c > 0 && J0 > 0 && J > 0) {
+            facteurRevision += c * (J / J0);
+        }
+
+        const P = P0 * facteurRevision;
+        return P0 > 0 ? P : 0;
+    }
+
+    /**
+     * Calcule la révision/actualisation selon la clause d'indexation totale.
+     * P = P₀ × (I/I₀)
+     */
+    function calculerSimple() {
+        const P0 = getValue(document.getElementById('prixInitial'));
+        const I0 = getValue(document.getElementById('indiceInitialSimple'));
+        const I = getValue(document.getElementById('nouvelIndiceSimple'));
+
+        if (I0 <= 0 || I <= 0 || P0 <= 0) return 0;
+        
+        return P0 * (I / I0);
+    }
+
+    // --- GESTION DE L'INTERFACE ET LOGIQUE PRINCIPALE ---
+
+    const selecteurFormule = document.getElementById('selecteurFormule');
+    const champsParametriques = document.getElementById('champsParametriques');
+    const champsSimples = document.getElementById('champsSimples');
+    const prixReviseDisplay = document.getElementById('prixReviseDisplay');
+    const formuleUtilisee = document.getElementById('formuleUtilisee');
+    
+    // Tous les champs d'entrée
+    const allInputs = document.querySelectorAll('input[type="number"]');
+
+    function mettreAJourAffichage() {
+        const formule = selecteurFormule.value;
+        champsParametriques.style.display = 'none';
+        champsSimples.style.display = 'none';
+        
+        let resultat = 0;
+        let formuleTexte = "";
+
+        if (formule === 'param') {
+            champsParametriques.style.display = 'block';
+            resultat = calculerParametrique();
+            formuleTexte = "P = P₀ × (a + b × (I / I₀) + c × (J / J₀)). (Formule Paramétrique)";
+        } else if (formule === 'total') {
+            champsSimples.style.display = 'block';
+            resultat = calculerSimple();
+            formuleTexte = "P = P₀ × (I / I₀). (Indexation Totale, 100% révisable)";
+        } else if (formule === 'actualisation') {
+            champsSimples.style.display = 'block';
+            resultat = calculerSimple();
+            formuleTexte = "P_actu = P_init × (I_actualisation / I_offre). (Actualisation)";
+        }
+
+        const P0 = getValue(document.getElementById('prixInitial'));
+        prixReviseDisplay.innerHTML = formatCurrency(resultat, P0);
+        formuleUtilisee.textContent = formuleTexte;
+    }
+
+    // Écouteurs d'événements
+    selecteurFormule.addEventListener('change', mettreAJourAffichage);
+    allInputs.forEach(input => {
+        input.addEventListener('input', mettreAJourAffichage);
+    });
+
+    // Lancement initial
+    mettreAJourAffichage();
+</script>
+
+</body>
+</html>
